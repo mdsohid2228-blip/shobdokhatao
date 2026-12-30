@@ -1,0 +1,56 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>আমার শব্দখাতা</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#eef3f6;--card:#fff;--ink:#14324a;--soft:#5b7285;--a:#b3261e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d28;--card:#172a39;--ink:#e6eef4;--soft:#9db1c1;--a:#ff8a7a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+nav{display:flex;gap:6px}nav button{flex:1}
+button,input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--soft);background:var(--card);color:var(--ink)}
+button.on{background:var(--ink);color:var(--bg)}
+input{width:100%;box-sizing:border-box;margin:4px 0}
+.w{background:var(--card);border-left:5px solid var(--a);padding:10px 14px;margin:10px 0}
+.w b{font-size:1.6rem}small{color:var(--soft)}
+</style></head><body><main>
+<h2>আমার শব্দখাতা</h2>
+<nav><button data-t="today">আজ</button><button data-t="all">আমার শব্দ</button><button data-t="rev">রিভিশন</button></nav>
+<div id="v"></div></main>
+<script src="words.js"></script>
+<script>
+const day=()=>{const d=new Date();return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
+let s={learned:{},own:[]};
+try{s=JSON.parse(localStorage.getItem('shobdo'))||s}catch(e){}
+const save=()=>{try{localStorage.setItem('shobdo',JSON.stringify(s))}catch(e){alert('সেভ হয়নি')}};
+function addToday(){const t=day();if(Object.values(s.learned).includes(t))return;
+WORDS.filter(w=>!(w[0] in s.learned)).slice(0,5).forEach(w=>s.learned[w[0]]=t);save()}
+const esc=x=>String(x).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const card=w=>`<div class="w"><b lang="ru">${esc(w[0])}</b><br>${esc(w[1])}<br>${esc(w[2])} / ${esc(w[3])}
+${w[4]?`<br><small>রূপ: ${w[4]}<br>বিপরীত: ${w[5]}<br>কাছাকাছি: ${w[6]}<br>বাক্য: ${w[7]}</small>`:''}</div>`;
+const mine=()=>WORDS.filter(w=>w[0] in s.learned).concat(s.own);
+async function tr(q,a,b){const j=await(await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(q)+'&langpair='+a+'|'+b)).json();
+if(j.responseStatus!=200)throw 0;return j.responseData.translatedText}
+let tab='today';
+function show(){addToday();const v=document.getElementById('v'),t=day();
+document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
+if(tab=='today'){const l=WORDS.filter(w=>s.learned[w[0]]==t);v.innerHTML=l.map(card).join('')||'<p>সব শব্দ শেষ। words.js ফাইলে নতুন শব্দ যোগ করুন।</p>'}
+if(tab=='all'){v.innerHTML=`<input id="q" placeholder="খুঁজুন (রাশিয়ান, বাংলা বা English)"><div id="l"></div>
+<h3>ইন্টারনেট থেকে অনুবাদ</h3><input id="n" placeholder="রাশিয়ান, বাংলা বা English শব্দ"><button id="go">অনুবাদ করে সেভ করুন</button>
+<h3>ব্যাকআপ</h3><button id="out">ব্যাকআপ ডাউনলোড</button> <label>ব্যাকআপ ফেরত আনুন <input type="file" id="in" accept=".json"></label>
+<h3>নিজে শব্দ যোগ করুন</h3><input id="r" placeholder="রাশিয়ান"><input id="p" placeholder="উচ্চারণ"><input id="b" placeholder="বাংলা অর্থ"><input id="e" placeholder="English"><button id="add">শব্দ যোগ করুন</button>`;
+const q=document.getElementById('q'),l=document.getElementById('l');
+q.oninput=()=>l.innerHTML=mine().filter(w=>w.slice(0,4).join(' ').toLowerCase().includes(q.value.toLowerCase())).map(card).join('');q.oninput();
+document.getElementById('go').onclick=async e=>{const x=document.getElementById('n').value.trim();if(!x)return;
+const from=/[\u0400-\u04FF]/.test(x)?'ru':/[\u0980-\u09FF]/.test(x)?'bn':'en';e.target.disabled=true;
+try{const r={[from]:x};for(const to of ['ru','bn','en'])if(to!=from)r[to]=await tr(x,from,to);
+s.own.push([r.ru,'',r.bn,r.en,'','','','',t]);save();show()}
+catch(err){alert('অনুবাদ হয়নি। ইন্টারনেট দেখুন, অথবা আজকের ফ্রি সীমা শেষ।');e.target.disabled=false}};
+document.getElementById('out').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='shobdo-backup.json';a.click()};
+document.getElementById('in').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.learned||!Array.isArray(d.own))throw 0;s=d;save();show()}catch(err){alert('এটা সঠিক ব্যাকআপ ফাইল নয়')}};
+document.getElementById('add').onclick=()=>{const a=['r','p','b','e'].map(i=>document.getElementById(i).value.trim());if(!a[0]||!a[2])return alert('রাশিয়ান ও বাংলা অর্থ লিখুন');a.d=0;s.own.push([...a,'','','','',t]);save();show()}}
+if(tab=='rev'){const due=mine().filter(w=>[1,3,7].includes(t-(s.learned[w[0]]??w[8])));
+v.innerHTML=due.map(w=>`<div class="w">${esc(w[2])}<br><button>উত্তর দেখুন</button><div hidden>${card(w)}</div></div>`).join('')||'<p>আজ রিভিশন নেই। কাল আবার দেখুন।</p>';
+v.querySelectorAll('.w>button').forEach(b=>b.onclick=()=>b.nextElementSibling.hidden=false)}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;show()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+show();
+</script></body></html>
